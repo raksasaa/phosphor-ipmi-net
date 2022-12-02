@@ -1,5 +1,6 @@
 #include "command_table.hpp"
 
+#include "audit_message.hpp"
 #include "main.hpp"
 #include "message_handler.hpp"
 #include "message_parsers.hpp"
@@ -81,9 +82,12 @@ void Table::executeCommand(uint32_t inCommand,
             {"currentSessionId",
              ipmi::Value(static_cast<uint32_t>(session->getBMCSessionID()))},
         };
+
+        uint32_t ipmiCmd = (netFn << 8) | cmd;
         bus->async_method_call(
-            [handler, this](const boost::system::error_code& ec,
-                            const IpmiDbusRspType& response) {
+            [handler, this, session, ipmiCmd,
+             commandData](const boost::system::error_code& ec,
+                          const IpmiDbusRspType& response) {
                 if (!ec)
                 {
                     const uint8_t& cc = std::get<3>(response);
@@ -95,6 +99,8 @@ void Table::executeCommand(uint32_t inCommand,
                     payload.insert(payload.end(), responseData.begin(),
                                    responseData.end());
                     handler->outPayload = std::move(payload);
+
+                    command::auditLog(session, ipmiCmd, commandData);
                 }
                 else
                 {
